@@ -1,0 +1,66 @@
+name: settings-blue
+
+# Does SwiftUI's .tint(color) colour the ON track of a .switch Toggle on this macOS, and does the
+# deprecated SwitchToggleStyle(tint:)? Run under the default accent and under orange (set globally,
+# and as a per-process argument). settings-blue/analyze.py prints a VERDICT line per capture.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [settings-blue/**, .github/workflows/settings-blue.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: SIP and OS
+        run: |
+          csrutil status || true
+          sw_vers
+          id -un
+          xcode-select -p
+          python3 --version
+      - name: Build
+        run: settings-blue/build.sh build
+      - name: Run arms
+        timeout-minutes: 8
+        run: |
+          mkdir -p records
+          {
+            sw_vers
+            echo "== arm default: AppleAccentColor and AppleHighlightColor deleted (Multicolour)"
+            defaults delete -g AppleAccentColor 2>/dev/null || true
+            defaults delete -g AppleHighlightColor 2>/dev/null || true
+            settings-blue/run-arm.sh build/SettingsBlueProbe records default
+            echo "== arm orange: AppleAccentColor 1 written to the global domain"
+            defaults write -g AppleAccentColor -int 1
+            defaults write -g AppleHighlightColor -string "1.000000 0.874510 0.701961 Orange"
+            settings-blue/run-arm.sh build/SettingsBlueProbe records orange
+            echo "== arm orangearg: global accent deleted again, -AppleAccentColor 1 as a probe argument"
+            defaults delete -g AppleAccentColor 2>/dev/null || true
+            defaults delete -g AppleHighlightColor 2>/dev/null || true
+            settings-blue/run-arm.sh build/SettingsBlueProbe records orangearg -AppleAccentColor 1
+          } 2>&1 | tee records/run.log
+      - name: Analyse
+        if: always()
+        run: |
+          mkdir -p records
+          python3 settings-blue/analyze.py records/*-active-*.png records/*-nonkey-*.png 2>&1 | tee records/analysis.txt
+          echo "== summary"
+          grep '^CAPTURE' records/run.log || true
+          grep '^VERDICT' records/analysis.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settings-blue-${{ matrix.os }}
+          path: records/
