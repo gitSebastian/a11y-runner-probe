@@ -35,14 +35,14 @@ jobs:
         run: |
           mkdir -p records
           sw_vers
-          for arm in control swallow defer blink; do
+          for arm in both swallow; do
             echo "== flicker $arm"
-            ./flicker $arm records || echo "exit $?"
+            perl -e 'alarm 60; exec @ARGV' ./flicker $arm records || echo "exit $?"
             sleep 2
           done 2>&1 | tee records/flicker.log
           for arm in control; do
             echo "== $arm"
-            ./probe $arm records || echo "exit $?"
+            perl -e 'alarm 40; exec @ARGV' ./probe $arm records || echo "exit $?"
             sleep 2
           done 2>&1 | tee records/run.log
           screencapture -x records/whole-screen.png

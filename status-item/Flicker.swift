@@ -3,7 +3,7 @@
 // same clicks with screencapture -v. Arms: defer, swallow (Probe.swift says what they are), control (goes dark), and
 // blink: defer, then a planted dark moment of one 60 Hz frame 250 ms after the panel opened, which the samples must show.
 // Then, with defer: a menu opened inside the panel, the panel opened by code, and from the secondary click's menu.
-// Usage: Flicker <arm> <folder>
+// both: swallow and defer together. Usage: Flicker <arm> <folder>, or Flicker axpress <pid>
 import AppKit
 import AVFoundation
 
@@ -32,7 +32,7 @@ final class App: NSObject, NSApplicationDelegate {
         gear.frame = NSRect(x: 60, y: 45, width: 100, height: 30)
         panel.contentView!.addSubview(gear)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { e in
-            if arm == "swallow", e.window === self.button.window, e.modifierFlags.isDisjoint(with: [.control, .command]) { self.toggle(); return nil }
+            if arm == "swallow" || arm == "both", e.window === self.button.window, e.modifierFlags.isDisjoint(with: [.control, .command]) { self.toggle(); return nil }
             return e
         }
         Thread.detachNewThread { self.script() }
@@ -53,7 +53,7 @@ final class App: NSObject, NSApplicationDelegate {
         panel.setFrameOrigin(NSPoint(x: button.window!.frame.minX - 190, y: button.window!.frame.minY - 130))
         panel.makeKeyAndOrderFront(nil)
         button.highlight(true)
-        if arm == "defer" || arm == "blink" { DispatchQueue.main.async { if self.showing { self.button.highlight(true) } } }
+        if arm == "defer" || arm == "blink" || arm == "both" { DispatchQueue.main.async { if self.showing { self.button.highlight(true) } } }
         if arm == "blink" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.button.highlight(false) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.267) { self.button.highlight(true) }
@@ -151,7 +151,7 @@ final class App: NSObject, NSApplicationDelegate {
         rec.waitUntilExit()
         frames(movie, half: held / 2, idle: idle)
 
-        if arm == "defer" || arm == "swallow" {
+        if arm == "defer" || arm == "swallow" || arm == "both" {
             func lit(_ name: String) { say(String(format: "CASE %@: %@ (%.1f of %.1f) showing=%@", name, distance(idle, sample()) > held / 2 ? "LIT" : "DARK", distance(idle, sample()), held, "\(main { self.showing })")) }
             click(at); usleep(600_000); lit("panel open")
             let g = main { () -> CGPoint in let r = self.panel.convertToScreen(self.gear.frame); return CGPoint(x: r.midX, y: top - r.midY) }
@@ -160,6 +160,11 @@ final class App: NSObject, NSApplicationDelegate {
             click(at); usleep(600_000); lit("closed by a second click")
             main { self.show() }; usleep(600_000); lit("opened by code")
             main { self.hide() }; usleep(400_000)
+            let press = Process()
+            press.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+            press.arguments = ["axpress", "\(getpid())"]
+            try? press.run(); press.waitUntilExit(); usleep(600_000); lit("opened by an accessibility press, result \(press.terminationStatus)")
+            if main({ self.showing }) { main { self.hide() }; usleep(400_000) }
             click(at, right: true); usleep(700_000); lit("secondary menu up")
             key(125); key(36); usleep(800_000); lit("opened from the secondary menu")
             if main({ self.showing }) { click(at); usleep(500_000) }
@@ -200,6 +205,12 @@ final class App: NSObject, NSApplicationDelegate {
         }
         say("MOVIE frames \(s.count) | \(spans(s, from: 0, half: half))")
     }
+}
+if arm == "axpress" {
+    func attr(_ e: AXUIElement, _ n: String) -> AnyObject? { var v: AnyObject?; return AXUIElementCopyAttributeValue(e, n as CFString, &v) == .success ? v : nil }
+    guard let bar = attr(AXUIElementCreateApplication(pid_t(folder)!), "AXExtrasMenuBar"),
+          let item = (attr(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement])?.first else { exit(9) }
+    exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 8)
 }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
