@@ -92,6 +92,7 @@ final class App: NSObject, NSApplicationDelegate {
     // MARK: input
     func post(_ type: CGEventType, _ p: CGPoint, _ button: CGMouseButton = .left, number: Int64 = 0) {
         let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button)!
+        e.flags = []  // without it a click inherits the modifier of the last posted one, even another process's
         if number > 0 { e.setIntegerValueField(.mouseEventNumber, value: number); e.setIntegerValueField(.mouseEventClickState, value: 1) }
         e.post(tap: .cghidEventTap)
     }
@@ -101,6 +102,7 @@ final class App: NSObject, NSApplicationDelegate {
         post(right ? .rightMouseUp : .leftMouseUp, p, right ? .right : .left, number: n)
     }
     func key(_ code: CGKeyCode) { for d in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: d)!.post(tap: .cghidEventTap); usleep(60_000) } }
+    func releaseModifiers() { for code in [CGKeyCode(59), 55] { let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)!; e.type = .flagsChanged; e.flags = []; e.post(tap: .cghidEventTap); usleep(60_000) } }
     func main<T>(_ f: () -> T) -> T { DispatchQueue.main.sync(execute: f) }
 
     func script() {
@@ -176,7 +178,7 @@ final class App: NSObject, NSApplicationDelegate {
                 lit(flags == .maskCommand ? "command-click (shows +\(main { self.shows } - shown))" : "control-click, its menu up")
                 if main({ self.showing }) { main { self.hide() }; usleep(300_000) }
             }
-            key(53)
+            key(53); releaseModifiers()
         }
         exit(0)
     }
