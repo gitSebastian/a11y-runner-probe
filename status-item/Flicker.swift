@@ -32,14 +32,15 @@ final class App: NSObject, NSApplicationDelegate {
         gear.frame = NSRect(x: 60, y: 45, width: 100, height: 30)
         panel.contentView!.addSubview(gear)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { e in
-            if arm == "swallow", e.window === self.button.window, !e.modifierFlags.contains(.control) { self.toggle(); return nil }
+            if arm == "swallow", e.window === self.button.window, e.modifierFlags.isDisjoint(with: [.control, .command]) { self.toggle(); return nil }
             return e
         }
         Thread.detachNewThread { self.script() }
     }
     @objc func clicked() {
-        if NSApp.currentEvent?.type == .rightMouseUp {
+        if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             let menu = NSMenu()
+            say("SECONDARY MENU")
             let open = NSMenuItem(title: "Open", action: #selector(toggle), keyEquivalent: "")
             open.target = self
             menu.addItem(open)
@@ -148,7 +149,7 @@ final class App: NSObject, NSApplicationDelegate {
         rec.waitUntilExit()
         frames(movie, half: held / 2, idle: idle)
 
-        if arm == "defer" {
+        if arm == "defer" || arm == "swallow" {
             func lit(_ name: String) { say(String(format: "CASE %@: %@ (%.1f of %.1f) showing=%@", name, distance(idle, sample()) > held / 2 ? "LIT" : "DARK", distance(idle, sample()), held, "\(main { self.showing })")) }
             click(at); usleep(600_000); lit("panel open")
             let g = main { () -> CGPoint in let r = self.panel.convertToScreen(self.gear.frame); return CGPoint(x: r.midX, y: top - r.midY) }
@@ -159,6 +160,23 @@ final class App: NSObject, NSApplicationDelegate {
             main { self.hide() }; usleep(400_000)
             click(at, right: true); usleep(700_000); lit("secondary menu up")
             key(125); key(36); usleep(800_000); lit("opened from the secondary menu")
+            if main({ self.showing }) { click(at); usleep(500_000) }
+            lit("closed again")
+            var shown = main { self.shows }
+            post(.leftMouseDown, at, number: 901); usleep(90_000); post(.leftMouseDragged, away); usleep(90_000); post(.leftMouseUp, away, number: 901); usleep(500_000)
+            lit("pressed, released elsewhere (shows +\(main { self.shows } - shown))")
+            if main({ self.showing }) { click(at); usleep(500_000) }
+            shown = main { self.shows }
+            for flags in [CGEventFlags.maskCommand, .maskControl] {
+                for (type, number) in [(CGEventType.leftMouseDown, Int64(950)), (.leftMouseUp, 950)] {
+                    let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
+                    e.flags = flags; e.setIntegerValueField(.mouseEventNumber, value: number); e.post(tap: .cghidEventTap); usleep(90_000)
+                }
+                usleep(700_000)
+                lit(flags == .maskCommand ? "command-click (shows +\(main { self.shows } - shown))" : "control-click, its menu up")
+                if main({ self.showing }) { main { self.hide() }; usleep(300_000) }
+            }
+            key(53)
         }
         exit(0)
     }
