@@ -89,7 +89,10 @@ final class App: NSObject, NSApplicationDelegate {
         for x in Int(46 * scale)..<Int((44 + place.width) * scale) {
             for y in 0..<a.pixelsHigh {
                 guard let p = a.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), let q = b.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                sum += (abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent) + abs(p.blueComponent - q.blueComponent)) / 3 * 255
+                let red = Double(abs(p.redComponent - q.redComponent))
+                let green = Double(abs(p.greenComponent - q.greenComponent))
+                let blue = Double(abs(p.blueComponent - q.blueComponent))
+                sum += (red + green + blue) * 85
                 n += 1
             }
         }
