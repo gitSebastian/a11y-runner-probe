@@ -1,0 +1,47 @@
+name: status-item
+
+# Which way keeps an NSStatusItem's button lit while a custom panel is open, on this macOS? Real clicks on a
+# scratch item, judged by pictures of its place in the menu bar (status-item/Probe.swift).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [status-item/**, .github/workflows/status-item.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: OS
+        run: |
+          sw_vers
+          xcodebuild -version
+      - name: Build
+        run: swiftc -swift-version 5 status-item/Probe.swift -o probe
+      - name: Run arms
+        timeout-minutes: 9
+        run: |
+          mkdir -p records
+          for arm in control defer property down downdefer swallow state; do
+            echo "== $arm"
+            ./probe $arm records || echo "exit $?"
+            sleep 2
+          done 2>&1 | tee records/run.log
+          screencapture -x records/whole-screen.png
+          echo "== summary"
+          grep VERDICT records/run.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: status-item-${{ matrix.os }}
+          path: records/
