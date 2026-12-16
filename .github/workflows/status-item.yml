@@ -27,12 +27,20 @@ jobs:
           sw_vers
           xcodebuild -version
       - name: Build
-        run: swiftc -swift-version 5 status-item/Probe.swift -o probe
+        run: |
+          swiftc -swift-version 5 status-item/Probe.swift -o probe
+          swiftc -swift-version 5 status-item/Flicker.swift -o flicker
       - name: Run arms
         timeout-minutes: 9
         run: |
           mkdir -p records
-          for arm in control defer property down downdefer swallow state; do
+          sw_vers
+          for arm in control blink defer swallow; do
+            echo "== flicker $arm"
+            ./flicker $arm records || echo "exit $?"
+            sleep 2
+          done 2>&1 | tee records/flicker.log
+          for arm in control defer; do
             echo "== $arm"
             ./probe $arm records || echo "exit $?"
             sleep 2
