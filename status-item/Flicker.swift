@@ -183,7 +183,14 @@ final class App: NSObject, NSApplicationDelegate {
                 lit(flags == .maskCommand ? "command-click (shows +\(main { self.shows } - shown))" : "control-click, its menu up")
                 if main({ self.showing }) { main { self.hide() }; usleep(300_000) }
             }
-            key(53); releaseModifiers()
+            key(53); releaseModifiers(); usleep(500_000)
+            // The button has tracked a left press now: does the mouse-up of a swallowed one reach its action?
+            for turn in 1...3 {
+                if main({ self.showing }) { main { self.hide() }; usleep(300_000) }
+                shown = main { self.shows }
+                click(at); usleep(600_000); lit("plain click \(turn) after the control-click (shows +\(main { self.shows } - shown))")
+                click(at); usleep(600_000); lit("and the next click (shows +\(main { self.shows } - shown))")
+            }
         }
         exit(0)
     }

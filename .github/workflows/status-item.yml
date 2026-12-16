@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p records
           sw_vers
-          for arm in both swallow; do
+          for arm in both; do
             echo "== flicker $arm"
             perl -e 'alarm 60; exec @ARGV' ./flicker $arm records || echo "exit $?"
             sleep 2
